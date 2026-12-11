@@ -112,8 +112,9 @@ jobs:
                     -d "{\"jsonrpc\":\"2.0\",\"method\":\"$2\",\"params\":$3,\"id\":1}"; }
           ok() { echo "ok   $*"; echo "- $*" >> "$GITHUB_STEP_SUMMARY"; }
 
-          # the version the compose file pins, a mainnet build, asked through Caddy and Jussi
-          want=$(sed -n 's|^ *image: pixadock/pixagram:\(.*\)$|\1|p' docker-compose.yml)
+          # the version the compose file pins (whichever Docker Hub account it names), a mainnet build,
+          # asked through Caddy and Jussi
+          want=$(sed -n 's|^ *image: [^/]*/pixagram:\(.*\)$|\1|p' docker-compose.yml)
           rpc "$HERE" database_api.get_version '{}' > version.json; cat version.json; echo
           test "$(jq -r .result.blockchain_version version.json)" = "$want"
           test "$(jq -r .result.node_type version.json)" = mainnet
@@ -154,7 +155,7 @@ jobs:
           ok "a settled post reads as on the public node (payout $(jq -r .payout post-here.json), $(jq -r .votes post-here.json) votes)"
 
           # Pixamind's own methods, when this setup runs Pixamind
-          if grep -q 'image: pixadock/pixamind' docker-compose.yml; then
+          if grep -q 'image: [^/]*/pixamind:' docker-compose.yml; then
             rpc "$HERE" pixamind_api.get_info '{}' > info.json; jq -c '.result | {name, version, chain: .chain.name, context}' info.json
             test "$(jq -r .result.name info.json)" = pixamind
             test "$(jq -r .result.context.forking info.json)" = false
