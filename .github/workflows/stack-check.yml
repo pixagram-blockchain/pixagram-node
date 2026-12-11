@@ -108,6 +108,7 @@ jobs:
 
       - name: Upgrade it to the pull request
         run: |
+          set -o pipefail
           bash "$RUNNER_TEMP/stack-check.sh" describe | tee before.txt
           docker ps --format '{{.Names}}' | sort > containers-before.txt
           git checkout -q "$HEAD_SHA"                      # the operator's `git pull`
