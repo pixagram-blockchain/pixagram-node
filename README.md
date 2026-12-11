@@ -181,6 +181,15 @@ progress is in `hivemind_app.hive_state.last_completed_block_num`, and
 blocks only; on this chain the last irreversible block is the head block or the
 one before it, so a healthy node is a block behind at most.
 
+## The stack check
+
+`.github/workflows/stack-check.yml` does all of the above on a fresh machine for every pull
+request that changes the compose file or a service's files: it pulls the images, starts the
+stack, waits for both nodes and the social indexer to reach the head of the chain, and then asks
+through Caddy and Jussi what a client asks, comparing with `https://api.pixagram.com`. A green
+check on a pull request that changes an image tag means that image synced mainnet from the first
+block inside this stack.
+
 ## Restarting
 
 Every long-running service is `unless-stopped`, so the stack comes back by
@@ -233,8 +242,10 @@ Three things change on an API node:
   which answers "Could not find API".
 
 HAF and Pixamind resync together, as for the hardforks before. **The social API (`bridge.*`,
-feeds, profiles, `pixamind_*`) answers nothing useful until Pixamind has caught up.** On a node
-that serves an application, bring the new stack up on a second machine first, compare the two
+feeds, profiles, `pixamind_*`) answers nothing useful until Pixamind has caught up.** That is
+about a quarter of an hour on four cores: this repository's stack check brings the whole stack
+from nothing to the head of the chain in about 12 minutes. On a node that serves an application,
+either accept that gap, or bring the new stack up on a second machine first, compare the two
 (below), then switch traffic.
 
 ```bash
