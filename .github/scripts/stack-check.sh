@@ -4,7 +4,7 @@
 #   stack-check.sh describe      print each role's service, container and image, read from the compose file
 #   stack-check.sh start         pull the images and start the stack, with PostgreSQL's small-machine settings
 #   stack-check.sh wait-nodes    wait until the consensus node and the HAF node follow the head of the chain
-#   stack-check.sh wait-social   wait until the social indexer has caught up, and restart Jussi if it needs it
+#   stack-check.sh wait-social   wait until the social indexer has caught up and serves posts through Jussi
 #   stack-check.sh ask           ask, through Caddy and Jussi, what a client asks, and compare with the public node
 #   stack-check.sh upgrade       apply the compose file of the current checkout to a running older stack,
 #                                the way the README's upgrade sections do
@@ -86,6 +86,35 @@ cmd_wait_nodes() {
   echo "The nodes did not catch up."; exit 1
 }
 
+# The indexer reaches the head a little before it serves posts (it still ends its first sync): wait
+# for the first post through Caddy and Jussi, and print what is answered until then. Jussi is
+# restarted only if it answers with a gateway error for a minute, which is what a stale address of
+# the social API looks like (README, Restarting); the summary says so if it happened.
+serves_posts() {
+  local t0 code bad=0
+  t0=$(date +%s)
+  for _ in $(seq 1 60); do                         # five minutes at most
+    code=$(curl -s -m 30 -o social-answer.json -w '%{http_code}' -X POST "$HERE" -H 'Content-Type: application/json' \
+             -d '{"jsonrpc":"2.0","method":"bridge.get_ranked_posts","params":{"sort":"created","tag":"","limit":1},"id":1}' || true)
+    if [ "$code" = 200 ] && [ "$(jq -r '.result | length' social-answer.json 2>/dev/null)" = 1 ]; then
+      say "The social API served a post through Caddy and Jussi $(( $(date +%s) - t0 )) seconds later."
+      return 0
+    fi
+    echo "$(date -u +%T)  HTTP $code  $(head -c 200 social-answer.json 2>/dev/null)"
+    case "$code" in
+      502|503|504|000) bad=$((bad + 1)) ;;
+      *) bad=0 ;;
+    esac
+    if [ "$bad" -ge 12 ]; then
+      docker compose restart jussi
+      say "Jussi answered with a gateway error for a minute and was restarted."
+      bad=0
+    fi
+    sleep 5
+  done
+  echo "The social API did not serve a post through Caddy and Jussi."; exit 1
+}
+
 cmd_wait_social() {
   describe
   local started setup mine chain
@@ -101,15 +130,7 @@ cmd_wait_social() {
     echo "$(date -u +%T)  setup: $setup  indexed $mine  irreversible $chain"
     if [ "$chain" -gt 0 ] && [ "$mine" -ge $((chain - 20)) ]; then
       say "The social indexer caught up $(( ($(date +%s) - started) / 60 )) minutes after the nodes ($SOCIAL_IMAGE)."
-      # Jussi keeps the address the social API had when Jussi started (README, Restarting): it is
-      # restarted only if it does not reach the social API, and the check says which it was.
-      if [ "$(rpc "$HERE" bridge.get_ranked_posts '{"sort":"created","tag":"","limit":1}' | jq -r '.result | length' 2>/dev/null)" = 1 ]; then
-        say "Jussi reaches the social API without a restart."
-      else
-        docker compose restart jussi
-        sleep 10
-        say "Jussi was restarted to reach the social API."
-      fi
+      serves_posts
       return 0
     fi
     sleep 15
