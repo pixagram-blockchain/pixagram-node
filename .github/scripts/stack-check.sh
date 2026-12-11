@@ -187,12 +187,14 @@ cmd_ask() {
 }
 
 # The upgrade of the README: the compose file of the current checkout replaces the one the running
-# containers were started from. `down --remove-orphans` also stops services that were renamed. The
-# consensus node replays its block log; HAF's database and the social index are dropped and synced again.
+# containers were started from. The images are pulled while the old stack still serves, so that a
+# pull that fails leaves it serving. `down --remove-orphans` also stops services that were renamed.
+# The consensus node replays its block log; HAF's database and the social index are dropped and
+# synced again.
 cmd_upgrade() {
   cmd_describe
-  docker compose down --remove-orphans
   docker compose pull
+  docker compose down --remove-orphans
   HIVED_EXTRA_ARGS="--force-replay --exit-before-sync" docker compose run -T --rm --no-deps "$NODE" 2>&1 | tail -n 25
   sudo rm -rf "$HAF_DIR/haf_db_store" "$HAF_DIR/blockchain" "$HAF_DIR/logs" "$HAF_DIR/p2p"
   docker compose up -d
