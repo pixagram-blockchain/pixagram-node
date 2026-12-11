@@ -286,18 +286,20 @@ either accept that gap, or bring the new stack up on a second machine first, com
 ```bash
 git pull                                            # the 1.31.1 images, Pixamind, the new service names and Jussi routes
 
-# 1. stop the whole stack. --remove-orphans is what stops the services under their old names:
-#    without it they keep running, and the new ones cannot open their ports
-docker compose down --remove-orphans
+# 1. the new images, while the old stack still serves. If this fails, stop here: nothing has changed
 docker compose pull
 
-# 2. consensus node: rebuild the state file from block_log (about a minute)
+# 2. stop the whole stack. --remove-orphans is what stops the services under their old names:
+#    without it they keep running, and the new ones cannot open their ports
+docker compose down --remove-orphans
+
+# 3. consensus node: rebuild the state file from block_log (about a minute)
 HIVED_EXTRA_ARGS="--force-replay --exit-before-sync" docker compose run --rm --no-deps pixacore
 
-# 3. HAF + Pixamind: drop derived state, they resync together
+# 4. HAF + Pixamind: drop derived state, they resync together
 sudo rm -rf pixagram-haf/haf_db_store pixagram-haf/blockchain pixagram-haf/logs pixagram-haf/p2p
 
-# 4. start everything
+# 5. start everything
 docker compose up -d
 ```
 

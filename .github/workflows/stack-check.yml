@@ -10,7 +10,7 @@
 #
 # The job "upgrade" does what an operator does at a release. It starts the setup of the branch a pull
 # request targets and lets it sync and index, then applies the pull request the way the README's
-# upgrade sections do (down, pull, replay of the consensus node, HAF and the social index dropped and
+# upgrade sections do (pull, down, replay of the consensus node, HAF and the social index dropped and
 # synced again, up) and asks the same questions. It shows that the release's images take over the
 # data of the ones before them, and that renamed services are taken over.
 #
