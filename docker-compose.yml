@@ -16,8 +16,11 @@ services:
     networks:
       - backend
 
+  # The three hivemind_* services run Pixamind, the indexer and social API that
+  # replaces Hivemind. The service names, the database schemas and the roles keep
+  # the hivemind name (jussi and the HAF access rules below know them by it).
   hivemind_setup:
-    image: pixadock/hivemind:1.28.8
+    image: pixadock/pixamind:1.0.0
     container_name: hivemind_setup
     depends_on:
       init_permissions:
@@ -35,7 +38,7 @@ services:
       - backend
 
   pixagram:
-    image: pixadock/pixagram:1.30.1
+    image: pixadock/pixagram:1.31.1
     container_name: pixagram_container
 
     depends_on:
@@ -78,7 +81,7 @@ services:
       - backend
 
   pixagram_haf:
-    image: pixadock/pixagram-haf:1.30.1
+    image: pixadock/pixagram-haf:1.31.1
     container_name: pixagram_haf_container
 
     depends_on:
@@ -123,7 +126,7 @@ services:
       - backend
 
   hivemind_sync:
-    image: pixadock/hivemind:1.28.8
+    image: pixadock/pixamind:1.0.0
     container_name: hivemind_sync_container
     depends_on:
       hivemind_setup:
@@ -142,7 +145,7 @@ services:
       - backend
 
   hivemind:
-    image: pixadock/hivemind:1.28.8
+    image: pixadock/pixamind:1.0.0
     container_name: hivemind_container
     depends_on:
       hivemind_setup:

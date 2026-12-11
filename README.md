@@ -1,7 +1,7 @@
 # Pixagram API node
 
 Full public API node for the Pixagram blockchain: consensus node, HAF indexer,
-Hivemind social layer, JSON-RPC routing and TLS.
+Pixamind social layer, JSON-RPC routing and TLS.
 
 This node **does not produce blocks**. If that is what you want, use
 [pixagram-blockchain/witness](https://github.com/pixagram-blockchain/witness) —
@@ -10,20 +10,28 @@ a two-container stack that needs a fraction of the resources.
 ## Architecture
 
 ```
-Internet → Caddy (TLS) → Jussi (routing + field translation) → hived / Hivemind
+Internet → Caddy (TLS) → Jussi (routing + field translation) → hived / Pixamind
 ```
 
-Jussi sends chain queries to hived and social queries to Hivemind, and rewrites
-Hive-derived field names on the wire so clients see Pixagram ones
-(`hbd_balance` → `pxs_balance`, `reward_hive` → `reward_pixa`, and so on).
+Jussi sends chain queries to hived and social queries to Pixamind: `bridge`,
+`follow_api`, `tags_api`, the `pixamind_*` namespaces (NFT marketplace, post
+history, promoted posts) and the comment and vote methods of `database_api`.
+
+It also rewrites Hive-derived field names on the wire (`hbd_balance` →
+`pxs_balance`, `reward_hive` → `reward_pixa`, and so on). From 1.31 the node
+writes Pixa's names itself and still reads Hive's, so the rewriting has little
+left to do; it stays so that a client sees the same names on every version.
+
+Pixamind replaces Hivemind (same database schemas, roles and entrypoint
+commands). The three services that run it keep their `hivemind` names.
 
 | Service | Image | Purpose |
 |---|---|---|
-| `pixagram` | `pixadock/pixagram:1.30.1` | Consensus node (hived) |
-| `pixagram_haf` | `pixadock/pixagram-haf:1.30.1` | HAF node — hived plus PostgreSQL |
-| `hivemind_setup` | `pixadock/hivemind:1.28.8` | One-shot schema and role creation |
-| `hivemind_sync` | `pixadock/hivemind:1.28.8` | Block processor |
-| `hivemind` | `pixadock/hivemind:1.28.8` | PostgREST social API |
+| `pixagram` | `pixadock/pixagram:1.31.1` | Consensus node (hived) |
+| `pixagram_haf` | `pixadock/pixagram-haf:1.31.1` | HAF node — hived plus PostgreSQL |
+| `hivemind_setup` | `pixadock/pixamind:1.0.0` | One-shot schema and role creation |
+| `hivemind_sync` | `pixadock/pixamind:1.0.0` | Block processor |
+| `hivemind` | `pixadock/pixamind:1.0.0` | PostgREST social API |
 | `jussi` | `openresty/openresty:alpine` | Request routing, field translation |
 | `ssl-proxy` | `caddy:alpine` | TLS termination, automatic certificates |
 
@@ -140,7 +148,7 @@ deliberate: a hardcoded hostname in a public template means everyone who runs it
 unedited asks Let's Encrypt for a certificate they cannot pass the challenge
 for, and those failures count against that domain's rate limits.
 
-First sync pulls the chain over P2P and indexes it into HAF and Hivemind. The
+First sync pulls the chain over P2P and indexes it into HAF and Pixamind. The
 `hivemind_setup` container is a one-shot: it must exit 0 before `hivemind_sync`
 and `hivemind` will start.
 
@@ -152,7 +160,7 @@ and `hivemind` will start.
 | `2001` | public | hived P2P — needed to sync and to serve peers |
 | `2002` | public | HAF node P2P |
 | `7777` | local | hived HTTP, direct |
-| `7778` | local | Hivemind, direct |
+| `7778` | local | Pixamind, direct |
 | `7779` | local | HAF node HTTP, direct |
 
 ## Verify
@@ -167,10 +175,11 @@ curl -s -X POST https://your-host -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","method":"bridge.get_ranked_posts","params":{"sort":"created","tag":"","limit":1},"id":1}'
 ```
 
-Compare `head_block_number` against `https://api.pixagram.com`. Hivemind's own
-progress is in `hivemind_app.hive_state.last_completed_block_num`; on a healthy
-node it tracks the head block with no lag, because the app runs in HAF forking
-mode.
+Compare `head_block_number` against `https://api.pixagram.com`. Pixamind's own
+progress is in `hivemind_app.hive_state.last_completed_block_num`, and
+`pixamind_api.get_info` says what the node runs. Pixamind indexes irreversible
+blocks only; on this chain the last irreversible block is the head block or the
+one before it, so a healthy node is a block behind at most.
 
 ## Restarting
 
@@ -184,7 +193,7 @@ deployments: a reboot brings such a box back with HAF, Jussi and Caddy healthy
 and hived not running, which looks fine and serves nothing.
 
 Jussi is nginx, which resolves its upstreams when it parses its config and hard
--fails if Hivemind is not up yet. It recovers on its own through its restart
+-fails if Pixamind is not up yet. It recovers on its own through its restart
 policy, but expect it to flap for up to a minute after a cold start.
 
 ## Upgrading
@@ -205,6 +214,71 @@ docker compose up -d
 Both steps are needed when enabling a plugin that adds a chainbase index:
 keeping the state file gives you "Inconsistency occurs. A new index is created",
 and skipping the replay gives you "Headblock and statefile are inconsistent".
+
+### To 1.31.1 (hardfork 31)
+
+Hardfork 31 is set for **2026-12-21 12:00:00 UTC** and applies once 17 of the 21 scheduled
+witnesses run 1.31. It brings the native NFTs, the new voting bar and the new author reward
+curve. Every hived on the network - API nodes included - has to run 1.31.1 before it applies:
+a node left on 1.30.1 does not know the hardfork and stops following the chain.
+
+1.31.1 is 1.31.0 with a build fix; 1.31.0 has no Docker image.
+
+Three things change on an API node:
+
+- the consensus node and the HAF node move to 1.31.1;
+- Pixamind (`pixadock/pixamind`) replaces Hivemind (`pixadock/hivemind`): it indexes the NFT
+  marketplace and serves it as `pixamind_nft.*`;
+- Jussi gets the routes for Pixamind's namespaces. Without them `pixamind_nft.*` goes to hived,
+  which answers "Could not find API".
+
+HAF and Pixamind resync together, as for the hardforks before. **The social API (`bridge.*`,
+feeds, profiles, `pixamind_*`) answers nothing useful until Pixamind has caught up.** On a node
+that serves an application, bring the new stack up on a second machine first, compare the two
+(below), then switch traffic.
+
+```bash
+git pull                                            # 1.31.1 tags, Pixamind, the new Jussi routes
+docker compose pull
+
+# 1. consensus node: rebuild the state file from block_log (about a minute), then start normally
+docker compose stop pixagram
+HIVED_EXTRA_ARGS="--force-replay --exit-before-sync" docker compose run --rm --no-deps pixagram
+docker compose up -d pixagram
+
+# 2. HAF + Pixamind: drop derived state and let them resync together
+docker compose stop pixagram_haf hivemind_sync hivemind hivemind_setup
+docker compose rm -f pixagram_haf hivemind_sync hivemind hivemind_setup
+sudo rm -rf pixagram-haf/haf_db_store pixagram-haf/blockchain pixagram-haf/logs pixagram-haf/p2p
+docker compose up -d
+
+# 3. Jussi reads its routes at start, and keeps the old address of the social API until restarted
+docker compose restart jussi
+```
+
+Check, once `hivemind_sync` logs live blocks:
+
+```bash
+# the versions: 1.31.1, and Pixamind's
+curl -s -X POST https://your-host -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","method":"database_api.get_version","params":{},"id":1}'
+curl -s -X POST https://your-host -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","method":"pixamind_api.get_info","params":{},"id":1}'
+
+# the marketplace's rules, from the node
+curl -s -X POST https://your-host -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","method":"database_api.get_nft_params","params":{},"id":1}'
+```
+
+To compare a new node with the one in service before switching (the tools are in the Pixamind
+image; `docs/pixamind/MIGRATION.md` lists the differences to expect):
+
+```bash
+docker compose exec hivemind_sync bash -lc '
+  source /home/hivemind/.hivemind-venv/bin/activate
+  pixamind corpus sample --url https://api.pixagram.com --out /tmp/pixa.jsonl
+  pixamind apidiff --left https://api.pixagram.com --right http://jussi:8080 --corpus /tmp/pixa.jsonl'
+```
 
 ### To 1.30.1
 
