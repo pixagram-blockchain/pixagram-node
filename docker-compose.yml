@@ -20,7 +20,7 @@ services:
   # replaces Hivemind. Inside the database it keeps Hivemind's names: the role
   # `hivemind` and the schemas `hivemind_app` and `hivemind_endpoints`.
   pixamind_setup:
-    image: pixarex/pixamind:1.0.0
+    image: pixadock/hivemind:1.28.8
     container_name: pixamind_setup
     depends_on:
       init_permissions:
@@ -39,7 +39,7 @@ services:
 
   # The consensus node. Its data directory keeps the name ./pixagram.
   pixacore:
-    image: pixarex/pixacore:1.31.1
+    image: pixadock/pixagram:1.30.1
     container_name: pixacore_container
 
     depends_on:
@@ -83,7 +83,7 @@ services:
 
   # HAF. Its data directory keeps the name ./pixagram-haf.
   haf:
-    image: pixarex/haf:1.31.1
+    image: pixadock/pixagram-haf:1.30.1
     container_name: haf_container
 
     depends_on:
@@ -128,7 +128,7 @@ services:
       - backend
 
   pixamind_sync:
-    image: pixarex/pixamind:1.0.0
+    image: pixadock/hivemind:1.28.8
     container_name: pixamind_sync_container
     depends_on:
       pixamind_setup:
@@ -147,7 +147,7 @@ services:
       - backend
 
   pixamind:
-    image: pixarex/pixamind:1.0.0
+    image: pixadock/hivemind:1.28.8
     container_name: pixamind_container
     depends_on:
       pixamind_setup:
