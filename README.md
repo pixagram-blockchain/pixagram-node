@@ -23,17 +23,29 @@ writes Pixa's names itself and still reads Hive's, so the rewriting has little
 left to do; it stays so that a client sees the same names on every version.
 
 Pixamind replaces Hivemind (same database schemas, roles and entrypoint
-commands). The three services that run it keep their `hivemind` names.
+commands).
 
-| Service | Image | Purpose |
-|---|---|---|
-| `pixagram` | `pixarex/pixacore:1.31.1` | Consensus node (hived) |
-| `pixagram_haf` | `pixarex/haf:1.31.1` | HAF node — hived plus PostgreSQL |
-| `hivemind_setup` | `pixarex/pixamind:1.0.0` | One-shot schema and role creation |
-| `hivemind_sync` | `pixarex/pixamind:1.0.0` | Block processor |
-| `hivemind` | `pixarex/pixamind:1.0.0` | PostgREST social API |
-| `jussi` | `openresty/openresty:alpine` | Request routing, field translation |
-| `ssl-proxy` | `caddy:alpine` | TLS termination, automatic certificates |
+Each service is named after the repository its image is built from, and so is
+the image:
+
+| Service | Image | Repository | Purpose |
+|---|---|---|---|
+| `pixacore` | `pixarex/pixacore:1.31.1` | [pixacore](https://github.com/pixagram-blockchain/pixacore) | Consensus node (hived) |
+| `haf` | `pixarex/haf:1.31.1` | [haf](https://github.com/pixagram-blockchain/haf) | HAF node — hived plus PostgreSQL |
+| `pixamind_setup` | `pixarex/pixamind:1.0.0` | [pixamind](https://github.com/pixagram-blockchain/pixamind) | One-shot schema and role creation |
+| `pixamind_sync` | `pixarex/pixamind:1.0.0` | pixamind | Block processor |
+| `pixamind` | `pixarex/pixamind:1.0.0` | pixamind | PostgREST social API |
+| `jussi` | `openresty/openresty:alpine` | | Request routing, field translation |
+| `ssl-proxy` | `caddy:alpine` | | TLS termination, automatic certificates |
+
+Up to 1.30.1 the first five were called `pixagram`, `pixagram_haf`, `hivemind_setup`,
+`hivemind_sync` and `hivemind`. Two things keep an older name on purpose:
+
+- the data directories `pixagram/` (consensus node) and `pixagram-haf/` (HAF). They hold
+  the block log and the database of a node that is running; a renamed directory would start
+  the node from nothing next to the data it left behind;
+- inside PostgreSQL, the role `hivemind` and the schemas `hivemind_app` and
+  `hivemind_endpoints`, which Pixamind keeps so that Hivemind's clients and tools still work.
 
 ## Required: a synchronised clock
 
@@ -140,7 +152,7 @@ echo 'SITE_ADDRESS=api.example.com' > .env
 chmod 600 .env
 
 docker compose up -d
-docker compose logs -f pixagram_haf
+docker compose logs -f haf
 ```
 
 `SITE_ADDRESS` defaults to `:80` — plain HTTP, no certificate requests. That is
@@ -149,8 +161,8 @@ unedited asks Let's Encrypt for a certificate they cannot pass the challenge
 for, and those failures count against that domain's rate limits.
 
 First sync pulls the chain over P2P and indexes it into HAF and Pixamind. The
-`hivemind_setup` container is a one-shot: it must exit 0 before `hivemind_sync`
-and `hivemind` will start.
+`pixamind_setup` container is a one-shot: it must exit 0 before `pixamind_sync`
+and `pixamind` will start.
 
 ## Ports
 
@@ -190,13 +202,22 @@ through Caddy and Jussi what a client asks, comparing with `https://api.pixagram
 check on a pull request that changes an image tag means that image synced mainnet from the first
 block inside this stack.
 
+A second job, "upgrade", does what an operator does at a release: it starts the stack of the
+branch the pull request targets, lets it sync and index, applies the pull request with the
+commands of the upgrade section below, and asks the same questions again. A green upgrade job
+means the new images took over the data of the old ones, and that no container of the old stack
+was left behind.
+
+The steps are in `.github/scripts/stack-check.sh`; `bash .github/scripts/stack-check.sh describe`
+prints the services, containers and images it reads from the compose file.
+
 ## Restarting
 
 Every long-running service is `unless-stopped`, so the stack comes back by
-itself after a host reboot. `init_permissions` and `hivemind_setup` stay at
+itself after a host reboot. `init_permissions` and `pixamind_setup` stay at
 `no` because they are one-shot.
 
-Upstream ships `pixagram` and `hivemind` without any restart policy, which
+Upstream ships the consensus node and the social API without any restart policy, which
 docker treats as `no`. That is worth knowing if you compare against other
 deployments: a reboot brings such a box back with HAF, Jussi and Caddy healthy
 and hived not running, which looks fine and serves nothing.
@@ -215,7 +236,7 @@ docker compose down
 rm -f pixagram/blockchain/shared_memory.bin
 rm -rf pixagram/blockchain/account-history-rocksdb-storage \
        pixagram/blockchain/comments-rocksdb-storage
-HIVED_EXTRA_ARGS=--replay-blockchain docker compose up -d pixagram
+HIVED_EXTRA_ARGS=--replay-blockchain docker compose up -d pixacore
 # once it logs "entering live mode":
 docker compose up -d
 ```
@@ -236,10 +257,18 @@ a node left on 1.30.1 does not know the hardfork and stops following the chain.
 From this release the images are under `pixarex` on Docker Hub and are named after their
 repositories on GitHub: `pixarex/pixacore`, `pixarex/haf` and `pixarex/pixamind`. The images up
 to 1.30.1 were published as `pixadock/pixagram`, `pixadock/pixagram-haf` and
-`pixadock/hivemind`. The `git pull` below brings the new names with the new tags. The services
-keep their names, so the commands do not change.
+`pixadock/hivemind`.
 
-Three things change on an API node:
+The services are renamed the same way: `pixagram` is now `pixacore`, `pixagram_haf` is `haf`,
+and `hivemind_setup`, `hivemind_sync` and `hivemind` are `pixamind_setup`, `pixamind_sync` and
+`pixamind`. Their containers follow (`pixacore_container`, `haf_container`, `pixamind_setup`,
+`pixamind_sync_container`, `pixamind_container`). Scripts, cron jobs and monitoring that call
+`docker compose ... pixagram` or `docker logs pixagram_container` have to be changed with this
+upgrade. The data directories `pixagram/` and `pixagram-haf/` are not renamed.
+
+Four things change on an API node:
+
+- the services' names, as above;
 
 - the consensus node and the HAF node move to 1.31.1;
 - Pixamind (`pixarex/pixamind`) replaces Hivemind (`pixadock/hivemind`): it indexes the NFT
@@ -255,25 +284,28 @@ either accept that gap, or bring the new stack up on a second machine first, com
 (below), then switch traffic.
 
 ```bash
-git pull                                            # the pixarex 1.31.1 images, Pixamind, the new Jussi routes
+git pull                                            # the 1.31.1 images, Pixamind, the new service names and Jussi routes
+
+# 1. stop the whole stack. --remove-orphans is what stops the services under their old names:
+#    without it they keep running, and the new ones cannot open their ports
+docker compose down --remove-orphans
 docker compose pull
 
-# 1. consensus node: rebuild the state file from block_log (about a minute), then start normally
-docker compose stop pixagram
-HIVED_EXTRA_ARGS="--force-replay --exit-before-sync" docker compose run --rm --no-deps pixagram
-docker compose up -d pixagram
+# 2. consensus node: rebuild the state file from block_log (about a minute)
+HIVED_EXTRA_ARGS="--force-replay --exit-before-sync" docker compose run --rm --no-deps pixacore
 
-# 2. HAF + Pixamind: drop derived state and let them resync together
-docker compose stop pixagram_haf hivemind_sync hivemind hivemind_setup
-docker compose rm -f pixagram_haf hivemind_sync hivemind hivemind_setup
+# 3. HAF + Pixamind: drop derived state, they resync together
 sudo rm -rf pixagram-haf/haf_db_store pixagram-haf/blockchain pixagram-haf/logs pixagram-haf/p2p
-docker compose up -d
 
-# 3. Jussi reads its routes at start, and keeps the old address of the social API until restarted
-docker compose restart jussi
+# 4. start everything
+docker compose up -d
 ```
 
-Check, once `hivemind_sync` logs live blocks:
+`docker compose ps -a` then lists the containers under the new names only. If the social API
+answers 502 once Pixamind has caught up, `docker compose restart jussi`: Jussi keeps the address
+Pixamind had when Jussi started.
+
+Check, once `pixamind_sync` logs live blocks:
 
 ```bash
 # the versions: 1.31.1, and Pixamind's
@@ -291,11 +323,16 @@ To compare a new node with the one in service before switching (the tools are in
 image; `docs/pixamind/MIGRATION.md` lists the differences to expect):
 
 ```bash
-docker compose exec hivemind_sync bash -lc '
+docker compose exec pixamind_sync bash -lc '
   source /home/hivemind/.hivemind-venv/bin/activate
   pixamind corpus sample --url https://api.pixagram.com --out /tmp/pixa.jsonl
   pixamind apidiff --left https://api.pixagram.com --right http://jussi:8080 --corpus /tmp/pixa.jsonl'
 ```
+
+### Earlier upgrades
+
+The sections below are the record of the upgrades before 1.31.1. Their commands use the service
+names of that time (`pixagram`, `pixagram_haf`, `hivemind_*`), which the compose file no longer has.
 
 ### To 1.30.1
 
