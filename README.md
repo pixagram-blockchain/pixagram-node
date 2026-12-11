@@ -27,11 +27,11 @@ commands). The three services that run it keep their `hivemind` names.
 
 | Service | Image | Purpose |
 |---|---|---|
-| `pixagram` | `pixadock/pixagram:1.31.1` | Consensus node (hived) |
-| `pixagram_haf` | `pixadock/pixagram-haf:1.31.1` | HAF node — hived plus PostgreSQL |
-| `hivemind_setup` | `pixadock/pixamind:1.0.0` | One-shot schema and role creation |
-| `hivemind_sync` | `pixadock/pixamind:1.0.0` | Block processor |
-| `hivemind` | `pixadock/pixamind:1.0.0` | PostgREST social API |
+| `pixagram` | `pixarex/pixagram:1.31.1` | Consensus node (hived) |
+| `pixagram_haf` | `pixarex/pixagram-haf:1.31.1` | HAF node — hived plus PostgreSQL |
+| `hivemind_setup` | `pixarex/pixamind:1.0.0` | One-shot schema and role creation |
+| `hivemind_sync` | `pixarex/pixamind:1.0.0` | Block processor |
+| `hivemind` | `pixarex/pixamind:1.0.0` | PostgREST social API |
 | `jussi` | `openresty/openresty:alpine` | Request routing, field translation |
 | `ssl-proxy` | `caddy:alpine` | TLS termination, automatic certificates |
 
@@ -233,10 +233,14 @@ a node left on 1.30.1 does not know the hardfork and stops following the chain.
 
 1.31.1 is 1.31.0 with a build fix; 1.31.0 has no Docker image.
 
+From this release the images are under `pixarex` on Docker Hub (`pixarex/pixagram`,
+`pixarex/pixagram-haf`, `pixarex/pixamind`). The images up to 1.30.1 were published under
+`pixadock`. The `git pull` below brings the new names with the new tags.
+
 Three things change on an API node:
 
 - the consensus node and the HAF node move to 1.31.1;
-- Pixamind (`pixadock/pixamind`) replaces Hivemind (`pixadock/hivemind`): it indexes the NFT
+- Pixamind (`pixarex/pixamind`) replaces Hivemind (`pixadock/hivemind`): it indexes the NFT
   marketplace and serves it as `pixamind_nft.*`;
 - Jussi gets the routes for Pixamind's namespaces. Without them `pixamind_nft.*` goes to hived,
   which answers "Could not find API".
@@ -249,7 +253,7 @@ either accept that gap, or bring the new stack up on a second machine first, com
 (below), then switch traffic.
 
 ```bash
-git pull                                            # 1.31.1 tags, Pixamind, the new Jussi routes
+git pull                                            # the pixarex 1.31.1 images, Pixamind, the new Jussi routes
 docker compose pull
 
 # 1. consensus node: rebuild the state file from block_log (about a minute), then start normally
