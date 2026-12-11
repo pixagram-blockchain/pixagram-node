@@ -52,7 +52,7 @@ jobs:
 
       - name: Start the stack
         run: |
-          grep -n 'image:' docker-compose.yml
+          docker compose config --format json | jq -r '.services | to_entries[] | "\(.key): \(.value.image)"'
           # the README's settings for a machine with less than 24 GB
           printf 'shared_buffers = 2GB\neffective_cache_size = 4GB\nmaintenance_work_mem = 512MB\n' \
             > pixagram-haf/haf_postgresql_conf.d/local.conf
@@ -112,9 +112,10 @@ jobs:
                     -d "{\"jsonrpc\":\"2.0\",\"method\":\"$2\",\"params\":$3,\"id\":1}"; }
           ok() { echo "ok   $*"; echo "- $*" >> "$GITHUB_STEP_SUMMARY"; }
 
-          # the version the compose file pins (whichever Docker Hub account it names), a mainnet build,
-          # asked through Caddy and Jussi
-          want=$(sed -n 's|^ *image: [^/]*/pixagram:\(.*\)$|\1|p' docker-compose.yml)
+          # the version the compose file pins, a mainnet build, asked through Caddy and Jussi: the tag of
+          # the image of the service `pixagram`, whatever the image is called on Docker Hub
+          docker compose config --format json > compose.json
+          want=$(jq -r '.services.pixagram.image' compose.json); want=${want##*:}
           rpc "$HERE" database_api.get_version '{}' > version.json; cat version.json; echo
           test "$(jq -r .result.blockchain_version version.json)" = "$want"
           test "$(jq -r .result.node_type version.json)" = mainnet
@@ -155,7 +156,7 @@ jobs:
           ok "a settled post reads as on the public node (payout $(jq -r .payout post-here.json), $(jq -r .votes post-here.json) votes)"
 
           # Pixamind's own methods, when this setup runs Pixamind
-          if grep -q 'image: [^/]*/pixamind:' docker-compose.yml; then
+          if jq -r '.services.hivemind_sync.image' compose.json | grep -q '/pixamind:'; then
             rpc "$HERE" pixamind_api.get_info '{}' > info.json; jq -c '.result | {name, version, chain: .chain.name, context}' info.json
             test "$(jq -r .result.name info.json)" = pixamind
             test "$(jq -r .result.context.forking info.json)" = false
