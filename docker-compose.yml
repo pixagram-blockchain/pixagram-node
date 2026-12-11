@@ -38,7 +38,7 @@ services:
       - backend
 
   pixagram:
-    image: pixarex/pixagram:1.31.1
+    image: pixarex/pixacore:1.31.1
     container_name: pixagram_container
 
     depends_on:
@@ -81,7 +81,7 @@ services:
       - backend
 
   pixagram_haf:
-    image: pixarex/pixagram-haf:1.31.1
+    image: pixarex/haf:1.31.1
     container_name: pixagram_haf_container
 
     depends_on:

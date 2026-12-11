@@ -27,8 +27,8 @@ commands). The three services that run it keep their `hivemind` names.
 
 | Service | Image | Purpose |
 |---|---|---|
-| `pixagram` | `pixarex/pixagram:1.31.1` | Consensus node (hived) |
-| `pixagram_haf` | `pixarex/pixagram-haf:1.31.1` | HAF node — hived plus PostgreSQL |
+| `pixagram` | `pixarex/pixacore:1.31.1` | Consensus node (hived) |
+| `pixagram_haf` | `pixarex/haf:1.31.1` | HAF node — hived plus PostgreSQL |
 | `hivemind_setup` | `pixarex/pixamind:1.0.0` | One-shot schema and role creation |
 | `hivemind_sync` | `pixarex/pixamind:1.0.0` | Block processor |
 | `hivemind` | `pixarex/pixamind:1.0.0` | PostgREST social API |
@@ -233,9 +233,11 @@ a node left on 1.30.1 does not know the hardfork and stops following the chain.
 
 1.31.1 is 1.31.0 with a build fix; 1.31.0 has no Docker image.
 
-From this release the images are under `pixarex` on Docker Hub (`pixarex/pixagram`,
-`pixarex/pixagram-haf`, `pixarex/pixamind`). The images up to 1.30.1 were published under
-`pixadock`. The `git pull` below brings the new names with the new tags.
+From this release the images are under `pixarex` on Docker Hub and are named after their
+repositories on GitHub: `pixarex/pixacore`, `pixarex/haf` and `pixarex/pixamind`. The images up
+to 1.30.1 were published as `pixadock/pixagram`, `pixadock/pixagram-haf` and
+`pixadock/hivemind`. The `git pull` below brings the new names with the new tags. The services
+keep their names, so the commands do not change.
 
 Three things change on an API node:
 
