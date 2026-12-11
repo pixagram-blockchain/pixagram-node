@@ -115,8 +115,12 @@ jobs:
           bash "$RUNNER_TEMP/stack-check.sh" upgrade | tee after.txt
           # no container of the old stack may be left running under a name the new stack does not use
           docker compose config --format json | jq -r '.services[].container_name' | sort > containers-new.txt
-          left=$(comm -23 containers-before.txt containers-new.txt | while read -r c; do docker inspect "$c" > /dev/null 2>&1 && echo "$c"; done)
-          if [ -n "$left" ]; then echo "Containers of the old stack are still there: $left"; exit 1; fi
+          left=""
+          for c in $(comm -23 containers-before.txt containers-new.txt); do
+            if docker inspect "$c" > /dev/null 2>&1; then left="$left $c"; fi
+          done
+          if [ -n "$left" ]; then echo "Containers of the old stack are still there:$left"; exit 1; fi
+          echo "Gone, as they should be: $(comm -23 containers-before.txt containers-new.txt | tr '\n' ' ')"
           { echo "From:"; sed 's/^/    /' before.txt; echo "To:"; sed -n '1,3s/^/    /p' after.txt; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Wait until both nodes follow the head of the chain again
