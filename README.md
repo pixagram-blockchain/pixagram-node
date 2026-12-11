@@ -301,11 +301,17 @@ sudo rm -rf pixagram-haf/haf_db_store pixagram-haf/blockchain pixagram-haf/logs 
 
 # 5. start everything
 docker compose up -d
+
+# 6. Jussi keeps the address the social API had when Jussi started: restart it now that Pixamind is up
+docker compose restart jussi
 ```
 
-`docker compose ps -a` then lists the containers under the new names only. If the social API
-answers 502 once Pixamind has caught up, `docker compose restart jussi`: Jussi keeps the address
-Pixamind had when Jussi started.
+`docker compose ps -a` then lists the containers under the new names only.
+
+Step 6 is not always needed, and costs a second. The stack check restarts Jussi only when it
+does not reach the social API and says so in its summary: in the runs of December 2026 that was
+one start out of eight. Without it, a Jussi that holds a stale address goes on answering errors
+on `bridge.*` after Pixamind has caught up.
 
 Check, once `pixamind_sync` logs live blocks:
 
