@@ -4,7 +4,7 @@
 #   stack-check.sh describe      print each role's service, container and image, read from the compose file
 #   stack-check.sh start         pull the images and start the stack, with PostgreSQL's small-machine settings
 #   stack-check.sh wait-nodes    wait until the consensus node and the HAF node follow the head of the chain
-#   stack-check.sh wait-social   wait until the social indexer has caught up, then restart Jussi
+#   stack-check.sh wait-social   wait until the social indexer has caught up, and restart Jussi if it needs it
 #   stack-check.sh ask           ask, through Caddy and Jussi, what a client asks, and compare with the public node
 #   stack-check.sh upgrade       apply the compose file of the current checkout to a running older stack,
 #                                the way the README's upgrade sections do
@@ -101,9 +101,15 @@ cmd_wait_social() {
     echo "$(date -u +%T)  setup: $setup  indexed $mine  irreversible $chain"
     if [ "$chain" -gt 0 ] && [ "$mine" -ge $((chain - 20)) ]; then
       say "The social indexer caught up $(( ($(date +%s) - started) / 60 )) minutes after the nodes ($SOCIAL_IMAGE)."
-      # Jussi resolves the social API's address when it starts (README, Restarting)
-      docker compose restart jussi
-      sleep 10
+      # Jussi keeps the address the social API had when Jussi started (README, Restarting): it is
+      # restarted only if it does not reach the social API, and the check says which it was.
+      if [ "$(rpc "$HERE" bridge.get_ranked_posts '{"sort":"created","tag":"","limit":1}' | jq -r '.result | length' 2>/dev/null)" = 1 ]; then
+        say "Jussi reaches the social API without a restart."
+      else
+        docker compose restart jussi
+        sleep 10
+        say "Jussi was restarted to reach the social API."
+      fi
       return 0
     fi
     sleep 15
