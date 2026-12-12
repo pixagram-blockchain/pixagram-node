@@ -1,0 +1,137 @@
+# Tries this setup against the chain, the way an operator runs it.
+#
+# The job "stack" starts from nothing:
+#   - the images the compose file pins are pulled and started with the repository's files;
+#   - the consensus node and the HAF node sync the whole chain from the seed node, and the social
+#     indexer indexes it;
+#   - then, through Caddy and Jussi as a client would ask: the node reports the version the compose
+#     file pins and holds the same block as the public node, the social API serves a settled post
+#     the way the public node does, and when the setup runs Pixamind, its own methods answer.
+#
+# The job "upgrade" does what an operator does at a release. It starts the setup of the branch a pull
+# request targets and lets it sync and index, then applies the pull request the way the README's
+# upgrade sections do (pull, down, replay of the consensus node, HAF and the social index dropped and
+# synced again, up) and asks the same questions. It shows that the release's images take over the
+# data of the ones before them, and that renamed services are taken over.
+#
+# PostgreSQL gets the reduced memory settings the README gives for small machines: the image's
+# defaults are sized for a server.
+#
+# The steps are in .github/scripts/stack-check.sh. They find each service by what it does and read
+# its name, container, image and ports from the compose file, so the jobs do not depend on names.
+name: Stack check
+
+on:
+  pull_request:
+    paths:
+      - docker-compose.yml
+      - jussi/**
+      - pixagram/**
+      - pixagram-haf/**
+      - ssl-proxy/**
+      - .github/workflows/stack-check.yml
+      - .github/scripts/stack-check.sh
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PUBLIC_NODE: https://api.pixagram.com
+
+jobs:
+  stack:
+    name: The stack syncs, indexes and answers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Check out the setup
+        uses: actions/checkout@v4
+
+      - name: Make room on the runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h / | tail -n 1
+
+      - name: Start the stack
+        run: bash .github/scripts/stack-check.sh start
+
+      - name: Wait until both nodes follow the head of the chain
+        run: bash .github/scripts/stack-check.sh wait-nodes
+
+      - name: Wait until the social indexer has caught up
+        run: bash .github/scripts/stack-check.sh wait-social
+
+      - name: Ask it what a client asks
+        run: bash .github/scripts/stack-check.sh ask
+
+      - name: What the services logged
+        if: always()
+        run: bash .github/scripts/stack-check.sh logs
+
+  upgrade:
+    name: A running stack is upgraded as the README says
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      BASE_REF: ${{ github.base_ref }}
+    steps:
+      - name: Check out the pull request, with the branch it targets
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Make room on the runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h / | tail -n 1
+
+      # The steps come from the pull request; the stack they first start is the target branch's.
+      - name: Start the stack of the target branch
+        run: |
+          cp .github/scripts/stack-check.sh "$RUNNER_TEMP/stack-check.sh"
+          git checkout -q "origin/$BASE_REF"
+          bash "$RUNNER_TEMP/stack-check.sh" start
+
+      - name: Wait until both nodes follow the head of the chain
+        run: bash "$RUNNER_TEMP/stack-check.sh" wait-nodes
+
+      - name: Wait until the social indexer has caught up
+        run: bash "$RUNNER_TEMP/stack-check.sh" wait-social
+
+      - name: Upgrade it to the pull request
+        run: |
+          set -o pipefail
+          bash "$RUNNER_TEMP/stack-check.sh" describe | tee before.txt
+          docker ps --format '{{.Names}}' | sort > containers-before.txt
+          git checkout -q "$HEAD_SHA"                      # the operator's `git pull`
+          bash "$RUNNER_TEMP/stack-check.sh" upgrade | tee after.txt
+          # no container of the old stack may be left running under a name the new stack does not use
+          docker compose config --format json | jq -r '.services[].container_name' | sort > containers-new.txt
+          left=""
+          for c in $(comm -23 containers-before.txt containers-new.txt); do
+            if docker inspect "$c" > /dev/null 2>&1; then left="$left $c"; fi
+          done
+          if [ -n "$left" ]; then echo "Containers of the old stack are still there:$left"; exit 1; fi
+          echo "Gone, as they should be: $(comm -23 containers-before.txt containers-new.txt | tr '\n' ' ')"
+          { echo "From:"; sed 's/^/    /' before.txt; echo "To:"; sed -n '1,3s/^/    /p' after.txt; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Wait until both nodes follow the head of the chain again
+        run: bash "$RUNNER_TEMP/stack-check.sh" wait-nodes
+
+      - name: Wait until the social indexer has caught up again
+        run: bash "$RUNNER_TEMP/stack-check.sh" wait-social
+
+      - name: Ask it what a client asks
+        run: bash "$RUNNER_TEMP/stack-check.sh" ask
+
+      - name: What the services logged
+        if: always()
+        run: bash "$RUNNER_TEMP/stack-check.sh" logs
